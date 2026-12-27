@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://andressapratezlp.netlify.app/sitemap.xml
