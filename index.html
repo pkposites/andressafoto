@@ -19,18 +19,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,500&family=Jost:wght@400;500;600;700&display=swap" rel="stylesheet">
 
-<!-- Meta Pixel -->
-<script>
-!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?
-n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;
-n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;
-t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,
-document,'script','https://connect.facebook.net/en_US/fbevents.js');
-fbq('consent', 'revoke');
-fbq('init', '2163257197549501');
-fbq('track', 'PageView');
-</script>
-<script src="https://cadeolead.com.br/tracker.js" data-key="pk_94406836b33f43488b00f37a39bd846c" data-consent="banner" async></script>
+<script src="/fotografia/contact-submit.js"></script>
+<script>AndressaContact.installTracker();</script>
 
 <style>
   :root{
@@ -815,9 +805,10 @@ fbq('track', 'PageView');
       <span>Autorizo o uso das minhas respostas sobre saúde somente para o meu atendimento.</span>
     </label>
 
+    <label class="consentimento-saude"><input type="checkbox" id="checkRegistro"><span>Autorizo o cadastro do meu nome e WhatsApp no sistema de atendimento da Andressa. Posso falar pelo WhatsApp mesmo sem autorizar.</span></label>
     <p class="preco-inicial" id="precoInicial">✨ <span id="precoEnsaio">Ensaios</span> a partir de <strong id="precoValor"></strong></p>
     <button class="btn" id="btnEnviar" disabled>Continuar no WhatsApp</button>
-    <p class="apoio-botao">Vou te passar as opções e conferir as datas com você.</p>
+    <p class="apoio-botao">Vou te passar as opções e conferir as datas com você.</p><p class="apoio-botao" id="statusContato" role="status"></p>
     <p class="aviso-privacidade">Ao continuar, você concorda em ser contatado pelo WhatsApp. Veja a <a href="https://cadeolead.com.br/privacidade/pk_94406836b33f43488b00f37a39bd846c" target="_blank" rel="noopener">Política de privacidade</a>.</p>
     <button type="button" class="voltar" id="voltarContato">← Voltar</button>
   </section>
@@ -1059,97 +1050,22 @@ fbq('track', 'PageView');
     atualizarBotao();
   });
 
-  // Envia pro WhatsApp com as respostas
-  const CAPI_ENDPOINT = "https://andressa-p-lp.robson-oc96.workers.dev";
-
-  function getCookie(name){
-    const m = document.cookie.match('(^|;)\\s*' + name + '\\s*=\\s*([^;]+)');
-    return m ? m.pop() : '';
-  }
-
-  // Dados do contato no formato da Meta (iguais aos do Lead Hub): telefone com
-  // 55, primeiro nome em minúsculas sem acento, país e o id do visitante.
-  function normalizarNome(v){
-    return v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
-  }
-  function dadosMeta(nome, telefone){
-    const d = {};
-    if(telefone.length >= 10) d.ph = telefone.length <= 11 ? '55' + telefone : telefone;
-    const primeiro = normalizarNome(nome.split(/\s+/)[0] || '');
-    if(primeiro) d.fn = primeiro;
-    d.country = 'br';
-    if(window.LeadHub && window.LeadHub.visitorId) d.external_id = window.LeadHub.visitorId;
-    return d;
-  }
-  async function sha256(texto){
-    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto));
-    return Array.from(new Uint8Array(bytes)).map(b => b.toString(16).padStart(2, '0')).join('');
-  }
-  async function dadosMetaHash(d){
-    const out = {};
-    for(const k of Object.keys(d)) out[k] = [await sha256(d[k])];
-    return out;
-  }
-
+  // Um único caminho para cadastro e contato, com rota normal quando o CRM falhar.
   btnEnviar.addEventListener('click', async () => {
-    if(!respostas.tipo || !respostas.detalhe || !respostas.fotos) return;
-    if(btnEnviar.dataset.enviando) return;
-    btnEnviar.dataset.enviando = '1';
-    const nome = inputNome.value.trim();
-    const eventId = 'lead_' + Date.now() + '_' + Math.random().toString(36).slice(2,8);
-    // Fotografia de nascimento: não adicionar o tipo de interesse ao evento da Meta.
-    const metaContentName = respostas.tipo === 'Parto' ? 'LP Andressa Pratez - Fotografia' : 'LP Andressa Pratez - ' + respostas.tipo;
-
-    // Correspondência avançada: só com o aceite dos cookies (LGPD). Sem aceite,
-    // a Meta continua recebendo apenas IP, navegador e o clique do anúncio.
-    const aceitou = !!(window.LeadHub && window.LeadHub.consentStatus && window.LeadHub.consentStatus() === 'granted');
-    const dados = aceitou ? dadosMeta(nome, inputTelefone.value.replace(/\D/g, '')) : null;
-    let dadosHash = null;
-    if(dados){ try { dadosHash = await dadosMetaHash(dados); } catch(e){} }
-
-    // 1) Pixel client-side (Meta dedup via eventID) — única conversão da página
-    if(dados) fbq('init', '2163257197549501', dados); // o pixel aplica o hash
-    fbq('track', 'Lead', { content_name: metaContentName }, { eventID: eventId });
-
-    // 2) CAPI server-side via Worker (keepalive: o envio sobrevive à ida ao WhatsApp)
-    fetch(CAPI_ENDPOINT, {
-      method: 'POST',
-      keepalive: true,
-      headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({
-        event_id: eventId,
-        event_source_url: respostas.tipo === 'Parto' ? window.location.origin + '/' : window.location.href,
-        fbp: getCookie('_fbp'),
-        fbc: getCookie('_fbc'),
-        content_name: metaContentName,
-        ...(dadosHash && { user_data: dadosHash })
-      })
-    }).catch(()=>{});
-
-    const mensagem = montarMensagem(nome);
-
-    // 3) Lead Hub: contato + respostas
-    const telefone = inputTelefone.value.replace(/\D/g, '');
-    window.LeadHub?.identify({ name: nome, phone: telefone });
-
-    const respostasQuiz = { 'Tipo de ensaio': respostas.tipo, 'Preferência de fotos': respostas.fotosTexto };
-    if(respostas.tipo === 'Newborn'){
-      if(checkSaude.checked) respostasQuiz['Bebê'] = respostas.detalheTexto;
-    } else if(respostas.tipo === 'Gestante'){
-      if(checkSaude.checked) respostasQuiz['Semanas de gestação'] = respostas.detalheTexto;
-    } else if(respostas.tipo === 'Natal'){
-      respostasQuiz['Participantes'] = respostas.detalheTexto;
-    } else if(respostas.tipo === 'Parto'){
-      respostasQuiz['Preferência de atendimento'] = respostas.detalheTexto;
-    } else {
-      respostasQuiz['Quando'] = respostas.detalheTexto;
-    }
-    window.LeadHub?.set(respostasQuiz);
-
-    const url = 'https://wa.me/' + WHATSAPP_NUMERO + '?text=' + encodeURIComponent(mensagem);
-    const destino = window.LeadHub ? window.LeadHub.whatsappUrl(url) : url;
-    setTimeout(() => { window.location.href = destino; delete btnEnviar.dataset.enviando; }, 200);
+    if(!respostas.tipo || !respostas.detalhe || !respostas.fotos || btnEnviar.dataset.enviando || !telefoneValido() || inputNome.value.trim().length <2) return;
+    const nome=inputNome.value.trim(), phone=AndressaContact.phone(inputTelefone.value);
+    if(!phone)return;
+    btnEnviar.dataset.enviando='1'; btnEnviar.disabled=true;
+    const status=document.getElementById('statusContato');
+    status.textContent='Abrindo o WhatsApp…';
+    const sensivel=respostas.tipo==='Gestante'||respostas.tipo==='Newborn';
+    let detalhe=(!sensivel||checkSaude.checked)?respostas.detalheMsg||'':'';
+    if(respostas.fotosMsg) detalhe+=(detalhe?' e ':'')+respostas.fotosMsg+'.';
+    const resultado=await AndressaContact.registerContact({name:nome,telephone:phone,service:ENSAIOS[respostas.tipo].nome,detail:detalhe,source:AndressaContact.campaignOrigin(),register:document.getElementById('checkRegistro').checked});
+    AndressaContact.openResult(resultado,status);
+    delete btnEnviar.dataset.enviando; atualizarBotao();
   });
+  window.addEventListener('pageshow',()=>{delete btnEnviar.dataset.enviando; atualizarBotao();});
 
   // --- Carrosséis de fotos (deslizar, pontos e troca automática suave) --------
   document.querySelectorAll('[data-carrossel]').forEach(c => {
