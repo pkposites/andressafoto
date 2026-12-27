@@ -1,5 +1,5 @@
 (function(global){'use strict';
- const isPreview = () => global.location.hostname !== 'andressapratezlp.netlify.app';
+ const isPreview = () => !['andressapratezlp.netlify.app','andressapratezfotografia.com.br','www.andressapratezfotografia.com.br'].includes(global.location.hostname);
  const project='pk_94406836b33f43488b00f37a39bd846c';
  const wa='5511964460083';
  const pixel='2163257197549501';
