@@ -3,13 +3,17 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Andressa Pratez Fotografia | Vamos planejar seu ensaio</title>
+<title>Andressa Pratez Fotografia | Ensaios em Santo Amaro, São Paulo</title>
+<meta name="description" content="Planeje seu ensaio de gestante, newborn ou família ou consulte fotografia de nascimento com a Andressa Pratez, em Santo Amaro, São Paulo. Conheça o portfólio e converse pelo WhatsApp.">
+<link rel="canonical" href="https://andressapratezlp.netlify.app/">
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
 <meta name="theme-color" content="#FAF4EB">
-<meta property="og:title" content="Andressa Pratez Fotografia · Grupo VIP / Agendamento">
+<meta property="og:title" content="Andressa Pratez Fotografia · Planeje seu ensaio">
+<meta property="og:url" content="https://andressapratezlp.netlify.app/">
+<meta property="og:image" content="https://andressapratezlp.netlify.app/img/andressa.jpg">
 <meta property="og:description" content="Ensaios de gestante, newborn e família em Santo Amaro, São Paulo. Escolha seu ensaio e fale com a Andressa pelo WhatsApp.">
 <meta property="og:type" content="website">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -672,6 +676,7 @@ fbq('track', 'PageView');
     <p class="apoio">Esposa, mãe do Pedro e fotógrafa há mais de 10 anos 🤎 No meu estúdio em Santo Amaro, SP, fotografo gestantes e famílias para que cada uma viva uma experiência leve e cheia de carinho.</p>
     <button type="button" class="btn" id="btnComecar">Começar <span class="btn-seta" aria-hidden="true">→</span></button>
     <p class="detalhe-rodape">São só 3 perguntas rápidas e depois a gente conversa pelo WhatsApp.</p>
+    <p style="margin-top:18px"><a id="linkPortfolio" href="/fotografia/" style="color:var(--vinho);font-weight:600;text-underline-offset:4px">Conheça o portfólio e veja outros ensaios reais</a></p>
 
   </section>
 
@@ -701,6 +706,11 @@ fbq('track', 'PageView');
       <button type="button" class="opcao" data-valor="Família">
         <span class="opcao-icone" aria-hidden="true">🏡</span>
         <span class="opcao-texto"><span class="opcao-titulo">Família</span><span class="opcao-sub">Memórias juntos</span></span>
+        <span class="opcao-seta" aria-hidden="true">›</span>
+      </button>
+      <button type="button" class="opcao" data-valor="Parto">
+        <span class="opcao-icone" aria-hidden="true">🤍</span>
+        <span class="opcao-texto"><span class="opcao-titulo">Fotografia de parto</span><span class="opcao-sub">Consultar condições e disponibilidade</span></span>
         <span class="opcao-seta" aria-hidden="true">›</span>
       </button>
     </div>
@@ -768,6 +778,17 @@ fbq('track', 'PageView');
     <button type="button" class="voltar" data-voltar>← Voltar</button>
   </section>
 
+  <!-- ETAPA 2E: fotografia de parto, sem perguntas médicas -->
+  <section class="step" data-step="2e">
+    <h1 tabindex="-1">Vamos conversar sobre o registro do nascimento?</h1>
+    <p class="apoio">A cobertura depende da disponibilidade e das condições e autorizações da maternidade. Não envie informações médicas por aqui.</p>
+    <div class="opcoes" id="opcoesParto">
+      <button type="button" class="opcao" data-valor="consultar disponibilidade" data-msg="Gostaria de consultar disponibilidade e condições da cobertura"><span class="opcao-texto"><span class="opcao-titulo">Consultar disponibilidade</span></span><span class="opcao-seta" aria-hidden="true">›</span></button>
+      <button type="button" class="opcao" data-valor="conhecer opções" data-msg="Gostaria de conhecer as opções de fotografia de nascimento"><span class="opcao-texto"><span class="opcao-titulo">Conhecer as opções</span></span><span class="opcao-seta" aria-hidden="true">›</span></button>
+    </div>
+    <button type="button" class="voltar" data-voltar>← Voltar</button>
+  </section>
+
   <!-- ETAPA 3: preferência de quantidade de fotos (todos os ensaios) -->
   <section class="step" data-step="fotos">
     <h1 tabindex="-1">Quantas fotos você gostaria de receber do seu ensaio?</h1>
@@ -816,7 +837,8 @@ fbq('track', 'PageView');
     'Gestante': { nome: 'Ensaio de Gestante', nomeMsg: 'no ensaio de gestante', etapa: '2a', opcoes: '#opcoesSemanas', aPartirDe: 750 },
     'Newborn':  { nome: 'Ensaio Newborn',     nomeMsg: 'no ensaio newborn',     etapa: '2b', opcoes: '#opcoesNewborn', aPartirDe: 760 },
     'Família':  { nome: 'Ensaio em Família',  nomeMsg: 'no ensaio em família',  etapa: '2c', opcoes: '#opcoesFamilia', aPartirDe: 650 },
-    'Natal':    { nome: 'Memórias de Natal',  nomeMsg: 'no ensaio Memórias de Natal', etapa: '2d', opcoes: '#opcoesNatal', aPartirDe: 500 }
+    'Natal':    { nome: 'Memórias de Natal',  nomeMsg: 'no ensaio Memórias de Natal', etapa: '2d', opcoes: '#opcoesNatal', aPartirDe: 500 },
+    'Parto':    { nome: 'Fotografia de Parto', nomeMsg: 'na fotografia de nascimento', etapa: '2e', opcoes: '#opcoesParto' }
   };
 
   /*
@@ -834,7 +856,7 @@ fbq('track', 'PageView');
   const APRESENTACAO = null;
 
   // Entrada direta pelos anúncios: ?ensaio=natal (ou gestante, newborn, familia)
-  const ENTRADA_DIRETA = { natal: 'Natal', gestante: 'Gestante', newborn: 'Newborn', familia: 'Família', 'família': 'Família' };
+  const ENTRADA_DIRETA = { natal: 'Natal', gestante: 'Gestante', newborn: 'Newborn', familia: 'Família', 'família': 'Família', parto: 'Parto' };
 
   const respostas = { tipo: null, detalhe: null, detalheMsg: null, detalheTexto: null, fotos: null, fotosResumo: null, fotosMsg: null, fotosTexto: null };
   let etapaAtual = '0';
@@ -1075,6 +1097,8 @@ fbq('track', 'PageView');
     btnEnviar.dataset.enviando = '1';
     const nome = inputNome.value.trim();
     const eventId = 'lead_' + Date.now() + '_' + Math.random().toString(36).slice(2,8);
+    // Fotografia de nascimento: não adicionar o tipo de interesse ao evento da Meta.
+    const metaContentName = respostas.tipo === 'Parto' ? 'LP Andressa Pratez - Fotografia' : 'LP Andressa Pratez - ' + respostas.tipo;
 
     // Correspondência avançada: só com o aceite dos cookies (LGPD). Sem aceite,
     // a Meta continua recebendo apenas IP, navegador e o clique do anúncio.
@@ -1085,7 +1109,7 @@ fbq('track', 'PageView');
 
     // 1) Pixel client-side (Meta dedup via eventID) — única conversão da página
     if(dados) fbq('init', '2163257197549501', dados); // o pixel aplica o hash
-    fbq('track', 'Lead', { content_name: 'LP Andressa Pratez - ' + respostas.tipo }, { eventID: eventId });
+    fbq('track', 'Lead', { content_name: metaContentName }, { eventID: eventId });
 
     // 2) CAPI server-side via Worker (keepalive: o envio sobrevive à ida ao WhatsApp)
     fetch(CAPI_ENDPOINT, {
@@ -1094,10 +1118,10 @@ fbq('track', 'PageView');
       headers: {'Content-Type':'application/json'},
       body: JSON.stringify({
         event_id: eventId,
-        event_source_url: window.location.href,
+        event_source_url: respostas.tipo === 'Parto' ? window.location.origin + '/' : window.location.href,
         fbp: getCookie('_fbp'),
         fbc: getCookie('_fbc'),
-        content_name: 'LP Andressa Pratez - ' + respostas.tipo,
+        content_name: metaContentName,
         ...(dadosHash && { user_data: dadosHash })
       })
     }).catch(()=>{});
@@ -1115,6 +1139,8 @@ fbq('track', 'PageView');
       if(checkSaude.checked) respostasQuiz['Semanas de gestação'] = respostas.detalheTexto;
     } else if(respostas.tipo === 'Natal'){
       respostasQuiz['Participantes'] = respostas.detalheTexto;
+    } else if(respostas.tipo === 'Parto'){
+      respostasQuiz['Preferência de atendimento'] = respostas.detalheTexto;
     } else {
       respostasQuiz['Quando'] = respostas.detalheTexto;
     }
@@ -1165,6 +1191,16 @@ fbq('track', 'PageView');
     } else {
       try { history.replaceState({ etapa: '0', i: 0 }, ''); } catch(e){}
     }
+  })();
+
+  // Link para o portfólio: conserva apenas parâmetros conhecidos de atribuição.
+  (function(){
+    const a = document.getElementById('linkPortfolio');
+    if(!a) return;
+    const src = new URLSearchParams(window.location.search);
+    const u = new URL(a.href);
+    ['gclid','gbraid','wbraid','dclid','fbclid','msclkid','utm_source','utm_medium','utm_campaign','utm_id','utm_term','utm_content'].forEach(k=>{ if(src.has(k)) u.searchParams.set(k,src.get(k)); });
+    a.href = u.href;
   })();
 
   // Boas-vindas -> escolha do ensaio
