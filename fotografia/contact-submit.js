@@ -7,8 +7,8 @@
  const attr=['gclid','gbraid','wbraid','dclid','fbclid','msclkid','utm_source','utm_medium','utm_campaign','utm_id','utm_term','utm_content'];
  const serviceLabel=key=>services[key]||'Fotografia';
  function phone(value){const d=String(value||'').replace(/\D/g,'');if(/^[1-9]\d{9,10}$/.test(d))return '55'+d;if(/^55[1-9]\d{9,10}$/.test(d))return d;return '';}
- function origin(value){return /^\/fotografia\/(?:gestante\/|newborn\/|familia\/|parto\/|natal\/)?$/.test(value||'')?value:'site';}
- function campaignOrigin(){const q=new URLSearchParams(global.location.search);return q.has('gclid')||q.has('gbraid')||q.has('wbraid')||q.get('utm_source')==='google'?'Google':q.has('fbclid')||/^(facebook|instagram|meta)$/i.test(q.get('utm_source')||'')?'Meta':q.has('utm_source')?'Campanha digital':'Site';}
+ function origin(value){return /^\/fotografia\/(?:gestante\/|newborn\/|familia\/|parto\/|natal\/|blog\/(?:[a-z0-9-]+\/)?)?$/.test(value||'')?value:'site';}
+ function campaignOrigin(){const q=new URLSearchParams(global.location.search);return q.has('gclid')||q.has('gbraid')||q.has('wbraid')||/^google$/i.test(q.get('utm_source')||'')?'Google':q.has('fbclid')||/^(facebook|instagram|meta)$/i.test(q.get('utm_source')||'')?'Meta':q.has('utm_source')?'Campanha digital':'Site';}
  function compose({name,telephone,service,detail,source}){const base='Oi, Andressa! Meu nome é '+name+'. Meu WhatsApp é +'+telephone+'. Vim pelo site ('+source+'). Tenho interesse em '+service+'.';return base+(detail?' '+detail:'')+' Você pode me passar as opções e datas?';}
  function direct(message){const u=new URL('https://wa.me/'+wa);u.searchParams.set('text',message);return u.href;}
  function id(){try{if(typeof global.crypto?.randomUUID==='function')return global.crypto.randomUUID();}catch(_){}return 'lead_'+Date.now()+'_'+Math.random().toString(36).slice(2,12);}

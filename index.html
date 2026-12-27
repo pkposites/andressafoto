@@ -666,7 +666,7 @@
     <p class="apoio">Esposa, mãe do Pedro e fotógrafa há mais de 10 anos 🤎 No meu estúdio em Santo Amaro, SP, fotografo gestantes e famílias para que cada uma viva uma experiência leve e cheia de carinho.</p>
     <button type="button" class="btn" id="btnComecar">Começar <span class="btn-seta" aria-hidden="true">→</span></button>
     <p class="detalhe-rodape">São só 3 perguntas rápidas e depois a gente conversa pelo WhatsApp.</p>
-    <p style="margin-top:18px"><a id="linkPortfolio" href="/fotografia/" style="color:var(--vinho);font-weight:600;text-underline-offset:4px">Conheça o portfólio e veja outros ensaios reais</a></p>
+    <p style="margin-top:18px"><a id="linkPortfolio" href="/fotografia/" style="color:var(--vinho);font-weight:600;text-underline-offset:4px">Conheça o portfólio e veja outros ensaios reais</a> · <a id="linkDiario" href="/fotografia/blog/" style="color:var(--vinho);font-weight:600;text-underline-offset:4px">Leia o nosso diário</a></p>
 
   </section>
 
@@ -1111,12 +1111,8 @@
 
   // Link para o portfólio: conserva apenas parâmetros conhecidos de atribuição.
   (function(){
-    const a = document.getElementById('linkPortfolio');
-    if(!a) return;
     const src = new URLSearchParams(window.location.search);
-    const u = new URL(a.href);
-    ['gclid','gbraid','wbraid','dclid','fbclid','msclkid','utm_source','utm_medium','utm_campaign','utm_id','utm_term','utm_content'].forEach(k=>{ if(src.has(k)) u.searchParams.set(k,src.get(k)); });
-    a.href = u.href;
+    ['linkPortfolio','linkDiario'].forEach(id=>{const a=document.getElementById(id);if(!a)return;const u=new URL(a.href);AndressaContact.attr.forEach(k=>{if(src.has(k))u.searchParams.set(k,src.get(k));});a.href=u.href;});
   })();
 
   // Boas-vindas -> escolha do ensaio
