@@ -1,6 +1,15 @@
 (function(global){'use strict';
  const isPreview = () => !['andressapratezlp.netlify.app','andressapratezfotografia.com.br','www.andressapratezfotografia.com.br'].includes(global.location.hostname);
- const project='pk_94406836b33f43488b00f37a39bd846c';
+ const officialProject='pk_01c43f9aa6d34efaba5b807bbaa7ee47';
+ const legacyProject='pk_94406836b33f43488b00f37a39bd846c';
+ const project=global.location.hostname==='andressapratezlp.netlify.app'?legacyProject:officialProject;
+ // No analytics tag is installed here. This queue sets Google Consent Mode
+ // defaults synchronously before any future GTM/Google tag, then the tracker
+ // updates consent when the visitor makes a choice.
+ global.dataLayer=global.dataLayer||[];
+ if(typeof global.gtag!=='function')global.gtag=function(){global.dataLayer.push(arguments);};
+ function googleConsent(value,mode){try{global.gtag('consent',mode,{ad_storage:value,analytics_storage:value,ad_user_data:value,ad_personalization:value,...(mode==='default'?{wait_for_update:500}:{})});}catch(_){}}
+ googleConsent('denied','default');
  const wa='5511964460083';
  const pixel='2163257197549501';
  const services={gestante:'Ensaio de gestante',parto:'Fotografia de parto',newborn:'Ensaio newborn',familia:'Ensaio em família',natal:'Ensaio em família'};
@@ -18,9 +27,56 @@
  function startMeta(){if(isPreview()||!advertisingAllowed(resolveHub()))return false;if(pixelReady)return true;if(!global.fbq){const q=function(){if(q.callMethod)q.callMethod.apply(q,arguments);else q.queue.push(arguments)};q.push=q;q.loaded=true;q.version='2.0';q.queue=[];global.fbq=global._fbq=q;const s=document.createElement('script');s.async=true;s.src='https://connect.facebook.net/en_US/fbevents.js';s.referrerPolicy='strict-origin';document.head.appendChild(s);}global.fbq('set','autoConfig',false,pixel);global.fbq('init',pixel);pixelReady=true;global.fbq('trackSingle',pixel,'PageView');return true;}
  function event(name,eventId){try{if(!startMeta())return;global.fbq('trackSingle',pixel,name,{}, {eventID:eventId});}catch(_){}}
  function signal(eventName,eventId){try{global.dataLayer=global.dataLayer||[];global.dataLayer.push({event:eventName,event_id:eventId});}catch(_){}}
- function installTracker(){if(isPreview())return;const s=document.createElement('script');s.src='https://cadeolead.com.br/tracker.js';s.dataset.key=project;s.dataset.consent='banner';s.async=true;s.onload=()=>{startMeta();let n=0;const timer=setInterval(()=>{if(startMeta()||++n>=60)clearInterval(timer);},1000);};document.head.appendChild(s);}
+
+ let trackerInstalled=false;
+ function syncPrivacyLinks(){
+   try{
+     document.querySelectorAll('a[href^="https://cadeolead.com.br/privacidade/"]').forEach(a=>{
+       const url='https://cadeolead.com.br/privacidade/';
+       if(a.getAttribute('href')===url+officialProject||a.getAttribute('href')===url+legacyProject)a.href=url+project;
+     });
+   }catch(_){}
+ }
+ function installTracker(options={}){
+   if(isPreview()||trackerInstalled)return;
+   trackerInstalled=true;
+   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',syncPrivacyLinks,{once:true});
+   else syncPrivacyLinks();
+   // Do not re-install another copy if the shell already has the tracker.
+   if(global.LeadHub?.__loaded||document.querySelector('script[src="https://cadeolead.com.br/tracker.js"][data-key]'))return;
+   const s=document.createElement('script');s.src='https://cadeolead.com.br/tracker.js';
+   s.dataset.key=project;s.dataset.consent='banner';s.dataset.minimal='false';
+   s.dataset.privacyUrl='https://cadeolead.com.br/privacidade/'+project;s.async=true;
+   s.onload=()=>{
+     if(advertisingAllowed(resolveHub()))googleConsent('granted','update');
+     // Preserve existing Meta PageView behavior on the two contact routes;
+     // portfolio and articles gain CRM visit measurement only.
+     if(options.meta===false)return;
+     startMeta();let n=0;const timer=setInterval(()=>{if(startMeta()||++n>=60)clearInterval(timer);},1000);
+   };
+   document.head.appendChild(s);
+ }
 
  const collectEndpoint='https://cadeolead.com.br/api/collect';
+
+ let codeSetting;
+ function readCodeSetting(fetcher){
+   if(codeSetting)return codeSetting;
+   // The configured preference is read from the official public endpoint.
+   // No contact or attribution enters this request; failure defaults to no code.
+   codeSetting=(async()=>{
+     try{
+       const response=await fetcher(collectEndpoint+'?key='+encodeURIComponent(project),
+         {method:'GET',mode:'cors',credentials:'omit',cache:'no-store'});
+       if(response?.ok){const config=await response.json();return config?.whatsapp_code===true;}
+     }catch(_){}
+     return false;
+   })();
+   return codeSetting;
+ }
+ async function codePermitted(promise){let timer;try{
+   return await Promise.race([promise,new Promise(resolve=>{timer=setTimeout(()=>resolve(false),250);})]);
+ }finally{clearTimeout(timer);}}
  const codePattern=/^[2-9A-HJ-NP-Z]{4,8}$/i;
  const visitorPattern=/^[a-z0-9_-]{6,64}$/i;
  const sentLeads=new Set();
@@ -75,15 +131,17 @@
    sentLeads.add(key);return true;
  }
  async function registerContact(input,deps={}){
-   const message=compose(input),destination=direct(message),eventId=id();
+   const message=compose(input),eventId=id();let destination=direct(message);
    const preview=deps.preview??isPreview(),hub=deps.hub??resolveHub();
    let confirmed=false,advertising=false,leadDispatched=false;
    try{
      if(!preview&&input.register===true){
        const fetcher=deps.fetcher??global.fetch?.bind(global);
        if(typeof fetcher==='function'){
+         const setting=readCodeSetting(fetcher);
          const receipt=await collectContact(input,hub,fetcher,deps.timeout??4500);
          confirmed=Boolean(receipt);
+         if(confirmed&&await codePermitted(setting))destination=direct(message+' (cód. '+receipt.code+')');
          advertising=confirmed&&receipt.consent&&advertisingAllowed(hub);
          if(advertising){
            // The legacy tracker observes browser Lead pixels and scans the
