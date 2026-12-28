@@ -6,9 +6,44 @@
  // No analytics tag is installed here. This queue sets Google Consent Mode
  // defaults synchronously before any future GTM/Google tag, then the tracker
  // updates consent when the visitor makes a choice.
+
+ const gtmId='GTM-W6JCJHDZ';
+ let gtmInstalled=false;
  global.dataLayer=global.dataLayer||[];
- if(typeof global.gtag!=='function')global.gtag=function(){global.dataLayer.push(arguments);};
+ const existingGtag=typeof global.gtag==='function'?global.gtag:null;
+ global.gtag=function(){
+   if(existingGtag)existingGtag.apply(global,arguments);else global.dataLayer.push(arguments);
+   // The Cadê o Lead banner invokes this update AFTER recording the choice.
+   // Unlike a finite polling interval, it also supports a later opt-in.
+   const permissions=arguments[2];
+   if(arguments[0]==='consent'&&arguments[1]==='update'&&permissions?.ad_storage==='granted'&&permissions?.ad_user_data==='granted')startGtm();
+ };
  function googleConsent(value,mode){try{global.gtag('consent',mode,{ad_storage:value,analytics_storage:value,ad_user_data:value,ad_personalization:value,...(mode==='default'?{wait_for_update:500}:{})});}catch(_){}}
+ function safePageContext(){
+   const page_location=global.location.origin+global.location.pathname;
+   let page_referrer='';
+   try{if(document.referrer)page_referrer=new URL(document.referrer).origin;}catch(_){}
+   return {page_location,page_referrer};
+ }
+ function startGtm(){
+   if(global.location.hostname!=='andressapratezfotografia.com.br'||!advertisingAllowed(resolveHub()))return false;
+   if(gtmInstalled)return true;
+   try{
+     if(document.querySelector('script[src*="googletagmanager.com/gtm.js"][src*="'+gtmId+'"]')){gtmInstalled=true;return true;}
+     gtmInstalled=true;
+     // Do not send location.search, hash, form data, or a detailed referrer.
+     // Keep the browser address intact for the form and conversion linker.
+     const clean=safePageContext();
+     global.gtag('set',clean);
+     global.dataLayer.push({andressa_page_location:clean.page_location,andressa_page_referrer:clean.page_referrer});
+     global.dataLayer.push({'gtm.start':Date.now(),event:'gtm.js'});
+     const script=document.createElement('script');
+     script.async=true;script.referrerPolicy='origin';
+     script.src='https://www.googletagmanager.com/gtm.js?id='+gtmId;
+     document.head.appendChild(script);
+     return true;
+   }catch(_){gtmInstalled=false;return false;}
+ }
  googleConsent('denied','default');
  const wa='5511964460083';
  const pixel='2163257197549501';
@@ -26,7 +61,23 @@
  let pixelReady=false;
  function startMeta(){if(isPreview()||!advertisingAllowed(resolveHub()))return false;if(pixelReady)return true;if(!global.fbq){const q=function(){if(q.callMethod)q.callMethod.apply(q,arguments);else q.queue.push(arguments)};q.push=q;q.loaded=true;q.version='2.0';q.queue=[];global.fbq=global._fbq=q;const s=document.createElement('script');s.async=true;s.src='https://connect.facebook.net/en_US/fbevents.js';s.referrerPolicy='strict-origin';document.head.appendChild(s);}global.fbq('set','autoConfig',false,pixel);global.fbq('init',pixel);pixelReady=true;global.fbq('trackSingle',pixel,'PageView');return true;}
  function event(name,eventId){try{if(!startMeta())return;global.fbq('trackSingle',pixel,name,{}, {eventID:eventId});}catch(_){}}
- function signal(eventName,eventId){try{global.dataLayer=global.dataLayer||[];global.dataLayer.push({event:eventName,event_id:eventId});}catch(_){}}
+
+ function signal(eventName,eventId){
+   try{
+     const entry={event:eventName,event_id:eventId};
+     if(eventName==='andressa_lead_confirmed'&&startGtm()){
+       // dataLayer buffers even while gtm.js is loading. Give the container
+       // a bounded chance to dispatch before the WhatsApp navigation without
+       // ever making the contact dependent on Google or on a configured tag.
+       return new Promise(resolve=>{
+         let timer;const finish=()=>{clearTimeout(timer);resolve();};
+         timer=setTimeout(finish,800);
+         global.dataLayer.push({...entry,eventCallback:finish,eventTimeout:800});
+       });
+     }
+     global.dataLayer.push(entry);
+   }catch(_){}
+ }
 
  let trackerInstalled=false;
  function syncPrivacyLinks(){
@@ -152,7 +203,7 @@
            if(typeof input.beforeLead==='function'){
              input.beforeLead();
              if(firstLead(key)){
-               (deps.meta??event)('Lead',key);(deps.signal??signal)('andressa_lead_confirmed',key);
+               (deps.meta??event)('Lead',key);await (deps.signal??signal)('andressa_lead_confirmed',key);
                leadDispatched=true;
              }
            }

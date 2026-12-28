@@ -19,12 +19,12 @@ async function runCases(create, assert) {
       sessionStorage:{getItem:k=>session.get(k),setItem:(k,v)=>session.set(k,v)},
       crypto:{randomUUID:()=> 'fake-uuid-1234567890'}
    };
-   const doc={title:'Contato',cookie:'_fbp=fb.1.1234567890123.1234',readyState:'complete',querySelector:()=>null,querySelectorAll:()=>[],createElement:()=>({dataset:{}}),head:{appendChild:s=>scripts.push(s)}};
+   const doc={title:'Contato',referrer:'https://www.google.com/search?q=not-allowed-referrer',cookie:'_fbp=fb.1.1234567890123.1234',readyState:'complete',querySelector:()=>null,querySelectorAll:()=>[],createElement:()=>({dataset:{}}),head:{appendChild:s=>scripts.push(s)}};
    const c=create(env,doc);
    const input={...sample,beforeLead:()=>{clears++;events.push(['clear']);}};
    const fetcher=async(url,opt)=>{if(opt.method==='GET'){req.push({url,options:opt});return {ok:true,json:async()=>({whatsapp_code:options.code!==false})};}req.push({url,options:opt,body:JSON.parse(opt.body)});return good();};
    const deps={fetcher,meta:(...args)=>events.push(['meta',...args]),signal:(...args)=>events.push(['signal',...args])};
-   return {c,input,deps,req,events,clears:()=>clears,env,doc,session,navigation,scripts,deny:()=>ads=false};
+   return {c,input,deps,req,events,clears:()=>clears,env,doc,session,navigation,scripts,deny:()=>ads=false,grant:()=>ads=true};
  }
  const a=harness(); const r=await a.c.registerContact(a.input,a.deps);
  check('confirm receipt',r.confirmed&&r.advertising&&r.leadDispatched);
@@ -57,6 +57,25 @@ async function runCases(create, assert) {
  tracker.scripts[0].onload();check('portfolio no Meta initialization',!tracker.env.fbq);
  const acceptedTracker=harness();acceptedTracker.c.installTracker({meta:false});acceptedTracker.scripts[0].onload();
  check('existing granted consent updates Google but no Meta on portfolio',acceptedTracker.env.dataLayer[1][1]==='update'&&acceptedTracker.env.dataLayer[1][2].ad_storage==='granted'&&!acceptedTracker.env.fbq);
+ check('official granted loads GTM exactly once',acceptedTracker.scripts.filter(s=>s.src==='https://www.googletagmanager.com/gtm.js?id=GTM-W6JCJHDZ').length===1);
+ const sanitized=acceptedTracker.env.dataLayer.find(x=>x.andressa_page_location);
+ check('GTM location and referrer omit query/hash',sanitized?.andressa_page_location==='https://andressapratezfotografia.com.br/fotografia/contato/'&&sanitized?.andressa_page_referrer==='https://www.google.com');
+ const consent={ad_storage:'granted',analytics_storage:'granted',ad_user_data:'granted',ad_personalization:'granted'};
+ tracker.grant();tracker.env.gtag('consent','update',consent);tracker.env.gtag('consent','update',consent);
+ check('late grant creates only one GTM without reload',tracker.scripts.filter(s=>s.src?.includes('googletagmanager.com/gtm.js')).length===1);
+ legacy.c.installTracker({meta:false});legacy.scripts[0].onload();legacy.env.gtag('consent','update',consent);
+ check('legacy no GTM even with consent',legacy.scripts.every(s=>!s.src?.includes('googletagmanager.com')));
+ preview.env.gtag('consent','update',consent);check('preview no GTM even with consent',preview.scripts.length===0);
+ const asyncLead=harness();const start=Date.now();const future=asyncLead.c.registerContact(asyncLead.input,{...asyncLead.deps,signal:undefined});
+ let queued;
+ for(let i=0;i<50;i++){queued=asyncLead.env.dataLayer.find(x=>x.event==='andressa_lead_confirmed');if(queued)break;await new Promise(r=>setTimeout(r,5));}
+ check('confirmed Lead buffered during async GTM',!!queued&&typeof queued.eventCallback==='function'&&queued.eventTimeout===800&&asyncLead.scripts.some(s=>s.src?.includes('GTM-W6JCJHDZ')));
+ check('confirmed dataLayer has no entered PII or service',!JSON.stringify(queued).includes('Teste local')&&!JSON.stringify(queued).includes('5511999999999')&&!JSON.stringify(queued).includes('família'));
+ const firstGtm=asyncLead.env.dataLayer.findIndex(x=>x.event==='gtm.js');const leadPosition=asyncLead.env.dataLayer.indexOf(queued);check('GTM start queued ahead of lead event',firstGtm>=0&&firstGtm<leadPosition);
+ queued.eventCallback();const asyncResult=await future;check('GTM callback releases WhatsApp',asyncResult.confirmed&&Date.now()-start<1500);
+ const noGtmCallback=harness(),deadline=Date.now();const fallbackResult=await noGtmCallback.c.registerContact(noGtmCallback.input,{...noGtmCallback.deps,signal:undefined});
+ check('missing GTM callback does not block WhatsApp',fallbackResult.confirmed&&fallbackResult.destination.startsWith('https://wa.me/')&&Date.now()-deadline<1800);
+ const noAd=harness({ads:false});await noAd.c.registerContact(noAd.input,{...noAd.deps,signal:undefined});check('denied consent emits no GTM or Lead dataLayer',!noAd.scripts.length&&!noAd.env.dataLayer.some(x=>x.event==='andressa_lead_confirmed'));
  const failures=[
    ['403',async()=>({ok:false,status:403,json:async()=>({error:'LH403'})})],
    ['429',async()=>({ok:false,status:429})],
@@ -78,4 +97,4 @@ async function runCases(create, assert) {
  a.c.openResult(r,{});check('actual entry point opens composed WA only after registration',a.navigation.length===1&&a.navigation[0]===r.destination);
 }
 
-test('Andressa CRM form flow, offline (no network)',async()=>{await runCases((window,document)=>{vm.runInNewContext(source,{window,document,URL,URLSearchParams,setTimeout,clearTimeout,Date,Set});return window.AndressaContact;},assert.ok);});
+test('Andressa CRM form flow and consent-gated GTM, offline (no network)',async()=>{await runCases((window,document)=>{vm.runInNewContext(source,{window,document,URL,URLSearchParams,setTimeout,clearTimeout,Date,Set});return window.AndressaContact;},assert.ok);});
