@@ -14,7 +14,7 @@ window.addEventListener('submit',async ev=>{
  if(!phone)form.elements.telefone.setCustomValidity('Informe um número brasileiro válido com DDD.');
  if(!form.reportValidity())return;
  busy=true;const b=form.querySelector('button');b.disabled=true;status.textContent='Abrindo o WhatsApp…';
- const result=await AndressaContact.registerContact({name:nome,telephone:phone,service:AndressaContact.serviceLabel(s.value),source:AndressaContact.campaignOrigin(),register:document.getElementById('registro').checked});
+ const result=await AndressaContact.registerContact({name:nome,telephone:phone,service:AndressaContact.serviceLabel(s.value),source:AndressaContact.campaignOrigin(),register:document.getElementById('registro').checked,beforeLead:()=>{form.elements.nome.value='';form.elements.telefone.value='';}});
  AndressaContact.openResult(result,status);busy=false;b.disabled=false;
 },true);
 window.addEventListener('pageshow',()=>{busy=false;form.querySelector('button').disabled=false});

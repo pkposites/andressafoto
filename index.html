@@ -1061,7 +1061,7 @@
     const sensivel=respostas.tipo==='Gestante'||respostas.tipo==='Newborn';
     let detalhe=(!sensivel||checkSaude.checked)?respostas.detalheMsg||'':'';
     if(respostas.fotosMsg) detalhe+=(detalhe?' e ':'')+respostas.fotosMsg+'.';
-    const resultado=await AndressaContact.registerContact({name:nome,telephone:phone,service:ENSAIOS[respostas.tipo].nome,detail:detalhe,source:AndressaContact.campaignOrigin(),register:document.getElementById('checkRegistro').checked});
+    const resultado=await AndressaContact.registerContact({name:nome,telephone:phone,service:ENSAIOS[respostas.tipo].nome,detail:detalhe,source:AndressaContact.campaignOrigin(),register:document.getElementById('checkRegistro').checked,beforeLead:()=>{inputNome.value='';inputTelefone.value='';}});
     AndressaContact.openResult(resultado,status);
     delete btnEnviar.dataset.enviando; atualizarBotao();
   });
