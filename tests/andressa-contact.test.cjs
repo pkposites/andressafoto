@@ -65,6 +65,7 @@ async function runCases(create, assert) {
  check('late grant creates only one GTM without reload',tracker.scripts.filter(s=>s.src?.includes('googletagmanager.com/gtm.js')).length===1);
  legacy.c.installTracker({meta:false});legacy.scripts[0].onload();legacy.env.gtag('consent','update',consent);
  check('legacy no GTM even with consent',legacy.scripts.every(s=>!s.src?.includes('googletagmanager.com')));
+ check('legacy tracker minimal setting preserved',legacy.scripts[0].dataset.minimal===undefined&&legacy.scripts[0].dataset.key==='pk_94406836b33f43488b00f37a39bd846c');
  preview.env.gtag('consent','update',consent);check('preview no GTM even with consent',preview.scripts.length===0);
  const asyncLead=harness();const start=Date.now();const future=asyncLead.c.registerContact(asyncLead.input,{...asyncLead.deps,signal:undefined});
  let queued;

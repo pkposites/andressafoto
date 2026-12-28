@@ -96,7 +96,10 @@
    // Do not re-install another copy if the shell already has the tracker.
    if(global.LeadHub?.__loaded||document.querySelector('script[src="https://cadeolead.com.br/tracker.js"][data-key]'))return;
    const s=document.createElement('script');s.src='https://cadeolead.com.br/tracker.js';
-   s.dataset.key=project;s.dataset.consent='banner';s.dataset.minimal='false';
+   s.dataset.key=project;s.dataset.consent='banner';
+   // Preserve the legacy domain's existing CRM measurement preference; the
+   // newly authorized institutional host requires explicit ad consent.
+   if(project===officialProject)s.dataset.minimal='false';
    s.dataset.privacyUrl='https://cadeolead.com.br/privacidade/'+project;s.async=true;
    s.onload=()=>{
      if(advertisingAllowed(resolveHub()))googleConsent('granted','update');
