@@ -95,3 +95,20 @@ test('sensitive routes, detailed referrers, legacy quiz and preview are inert; c
 test('CAPI waits for cookie only while consent stays granted; withdrawal before send cancels',async()=>{
  const h=harness(SITE+'/fotografia/');h.choice('grant');assert.equal(post(h).length,0);h.choice('deny');await new Promise(r=>setTimeout(r,260));assert.equal(post(h).length,0);assert.equal(h.reloads(),1);
 });
+test('legacy Meta ad click receives only consented confirmed generic server Lead, no pixel or private data',async()=>{
+ const domain='https://andressapratezlp.netlify.app';
+ const family={...sample,service:'Ensaio em Família',detail:'Prefiro seleção menor'};
+ const h=harness(domain+'/?fbclid=metaClick123&ensaio=familia&utm_campaign=123456');
+ h.choice('grant');const r=await h.f.registerContact(family);
+ assert.ok(r.confirmed&&r.metaLeadQueued);assert.equal(adScripts(h).length,0);
+ const e=post(h).find(x=>x.url.includes('netlify/functions'));assert.equal(e.body.event,'Lead');assert.equal(e.body.page,'/');assert.equal(e.body.fbclid,'metaClick123');
+ assert.ok(!JSON.stringify(e.body).includes('gestante')&&!JSON.stringify(e.body).includes('AB23')&&!JSON.stringify(e.body).includes('5511999999999')&&!JSON.stringify(e.body).includes(sample.name));
+ assert.equal((await h.f.registerContact(family)).metaLeadQueued,false);
+ const denied=harness(domain+'/?fbclid=metaClick123');denied.choice('deny');assert.equal((await denied.f.registerContact(family)).metaLeadQueued,false);
+ assert.ok(!post(denied).some(x=>x.url.includes('netlify/functions')));
+ const noClick=harness(domain+'/',{cookies:{andressa_ads_v2:'granted'}});assert.equal((await noClick.f.registerContact(family)).metaLeadQueued,false);
+ const noCrm=harness(domain+'/?fbclid=metaClick123',{cookies:{andressa_ads_v2:'granted'}});assert.equal((await noCrm.f.registerContact({...family,register:false})).metaLeadQueued,false);
+ const fail=harness(domain+'/?fbclid=metaClick123',{cookies:{andressa_ads_v2:'granted'}});const f=await fail.f.registerContact(family,{fetcher:async()=>({ok:false,status:403})});assert.equal(f.metaLeadQueued,false);
+ for(const service of ['Ensaio de Gestante','Fotografia de Parto','Ensaio Newborn']){const hs=harness(domain+'/?fbclid=metaClick123',{cookies:{andressa_ads_v2:'granted'}});assert.equal((await hs.f.registerContact({...sample,service})).metaLeadQueued,false,service);assert.ok(!post(hs).some(x=>x.url.includes('netlify/functions')));}
+ const sensitiveUrl=harness(domain+'/?fbclid=metaClick123&utm_campaign=gestante',{cookies:{andressa_ads_v2:'granted'}});assert.equal((await sensitiveUrl.f.registerContact(family)).metaLeadQueued,false);
+});

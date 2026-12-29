@@ -190,12 +190,12 @@ function applyChoice(value){
 function renderPrivacy(){
  if(document.querySelector('[data-andressa-privacy-root]'))return;
  const style=document.createElement('style');
- style.textContent='[data-andressa-privacy-root]{font:400 14px/1.45 system-ui,sans-serif;color:#48342b}[data-andressa-privacy-pref]{position:static;color:inherit;background:transparent;border:0;text-decoration:underline;text-underline-offset:3px;font:inherit;cursor:pointer;padding:5px}[data-andressa-privacy-panel]{position:fixed;z-index:2147483000;bottom:14px;left:14px;right:14px;max-width:720px;margin:auto;background:#fffdf9;color:#48342b;padding:16px 18px;border:1px solid #d0c1ab;border-radius:14px;box-shadow:0 8px 32px #48342b26;text-align:left}[data-andressa-privacy-panel][hidden]{display:none}[data-andressa-privacy-panel] p{margin:7px 0 12px;color:inherit;font:inherit}[data-andressa-privacy-panel] a{color:#60343b;text-decoration:underline}[data-andressa-privacy-panel] button{background:#60343b;color:#fff;border:1px solid #60343b;border-radius:8px;padding:10px 12px;cursor:pointer;font:600 14px/1.2 system-ui,sans-serif;flex:1;min-height:44px}[data-andressa-privacy-panel] button:focus-visible,[data-andressa-privacy-pref]:focus-visible{outline:3px solid #9f6e41;outline-offset:2px}[data-andressa-privacy-actions]{display:flex;gap:10px;flex-wrap:wrap}@media(max-width:360px){[data-andressa-privacy-actions]{flex-direction:column}}';
+ style.textContent='[data-andressa-privacy-root]{font:400 14px/1.45 system-ui,sans-serif;color:#48342b}[data-andressa-privacy-pref]{position:static;color:inherit;background:transparent;border:0;text-decoration:underline;text-underline-offset:3px;font:inherit;cursor:pointer;padding:5px}[data-andressa-privacy-panel]{position:fixed;z-index:2147483000;bottom:14px;left:14px;right:14px;max-width:720px;margin:auto;background:#fffdf9;color:#48342b;padding:16px 18px;border:1px solid #d0c1ab;border-radius:14px;box-shadow:0 8px 32px #48342b26;text-align:left}[data-andressa-privacy-panel][hidden]{display:none}body:has([data-andressa-privacy-panel]:not([hidden])){padding-bottom:220px!important}@media(max-width:480px){body:has([data-andressa-privacy-panel]:not([hidden])){padding-bottom:270px!important}}[data-andressa-privacy-panel] p{margin:7px 0 12px;color:inherit;font:inherit}[data-andressa-privacy-panel] a{color:#60343b;text-decoration:underline}[data-andressa-privacy-panel] button{background:#60343b;color:#fff;border:1px solid #60343b;border-radius:8px;padding:10px 12px;cursor:pointer;font:600 14px/1.2 system-ui,sans-serif;flex:1;min-height:44px}[data-andressa-privacy-panel] button:focus-visible,[data-andressa-privacy-pref]:focus-visible{outline:3px solid #9f6e41;outline-offset:2px}[data-andressa-privacy-actions]{display:flex;gap:10px;flex-wrap:wrap}@media(max-width:360px){[data-andressa-privacy-actions]{flex-direction:column}}';
  document.head.appendChild(style);
  const root=document.createElement('div');root.setAttribute('data-andressa-privacy-root','');
  const panel=document.createElement('div');panel.setAttribute('data-andressa-privacy-panel','');panel.setAttribute('role','region');panel.setAttribute('aria-label','Preferências de privacidade');panel.id='andressa-privacy-panel';panel.hidden=choice!==null;
  const label=document.createElement('strong');label.textContent='Sua privacidade';
- const desc=document.createElement('p');desc.textContent='Utilizamos cookies necessários para guardar sua escolha. Com sua autorização, Google Ads e Meta medem anúncios e visitas apenas nas páginas permitidas. Não é necessário aceitar para consultar o portfólio ou conversar pelo WhatsApp. Ao retirar uma autorização anterior, a página pode ser recarregada. ';
+ const desc=document.createElement('p');desc.textContent='Utilizamos cookies necessários para guardar sua escolha. Com sua autorização, Google Ads e Meta medem anúncios e visitas apenas nas páginas e nos eventos permitidos. Não é necessário aceitar para consultar o portfólio ou conversar pelo WhatsApp. Ao retirar uma autorização anterior, a página pode ser recarregada. ';
  const policy=document.createElement('a');policy.href=privacyUrl;policy.textContent='Política de privacidade';desc.appendChild(policy);
  const actions=document.createElement('div');actions.setAttribute('data-andressa-privacy-actions','');
  const pref=document.createElement('button');pref.type='button';pref.setAttribute('data-andressa-privacy-pref','');pref.textContent='Preferências de cookies';pref.setAttribute('aria-controls',panel.id);pref.setAttribute('aria-expanded',String(!panel.hidden));
@@ -269,6 +269,29 @@ async function collectContact(input,fetcher,timeout){
    return await Promise.race([operation,new Promise(resolve=>{timer=setTimeout(()=>resolve(null),timeout);})]);
  }finally{clearTimeout(timer);}
 }
+function queueLegacyMetaLead(receipt,input){
+ // Retain the existing Meta campaign's generic Lead signal without
+ // loading advertising JS where a health-related quiz is present.
+ // Attribution only via an explicit Meta ad click, no site field/CRM code.
+ if(isPreview()||!advertisingAllowed()||!receipt?.consent||global.location.pathname!=='/'||!['andressapratezlp.netlify.app',officialHost].includes(global.location.hostname))return false;
+ // Only family or generic contact. Never signal pregnancy, birth, newborn,
+ // or a URL carrying a sensitive label, even if consent was granted.
+ if(!/^(?:Ensaio em Fam[ií]lia|Fotografia)$/i.test(String(input?.service||'')))return false;
+ for(const [key,value] of initialParams){
+   if(key==='fbclid'&&/^[A-Za-z0-9_-]{4,500}$/.test(value))continue;
+   if(safeParams[key] instanceof RegExp&&safeParams[key].test(value))continue;
+   if(key==='ensaio'&&/^(familia|geral)$/i.test(value))continue;
+   return false;
+ }
+ const fbclid=initialParams.get('fbclid')||'';
+ if(!/^[A-Za-z0-9_-]{4,500}$/.test(fbclid)||typeof global.fetch!=='function')return false;
+ if(!firstLead('meta_'+receipt.code))return false;
+ try{
+   const payload={event:'Lead',event_id:id(),page:'/',consent:true,fbclid};
+   global.fetch('/.netlify/functions/andressa-remarketing',{method:'POST',credentials:'same-origin',keepalive:true,referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})?.catch?.(()=>{});
+   return true;
+ }catch(_){return false;}
+}
 function firstLead(key){
  if(sentLeads.has(key))return false;
  try{
@@ -280,7 +303,7 @@ function firstLead(key){
 }
 async function registerContact(input,deps={}){
  const message=compose(input);let destination=direct(message);
- const preview=deps.preview??isPreview();let confirmed=false,advertising=false,leadDispatched=false;
+ const preview=deps.preview??isPreview();let confirmed=false,advertising=false,leadDispatched=false,metaLeadQueued=false;
  try{
    if(!preview&&input.register===true){
      const fetcher=deps.fetcher??global.fetch?.bind(global);
@@ -289,6 +312,7 @@ async function registerContact(input,deps={}){
        const receipt=await collectContact(input,fetcher,deps.timeout??4500);
        confirmed=Boolean(receipt);
        if(confirmed&&await codePermitted(setting))destination=direct(message+' (cód. '+receipt.code+')');
+       if(confirmed)metaLeadQueued=queueLegacyMetaLead(receipt,input);
        advertising=confirmed&&receipt.consent&&advertisingAllowed()&&canLoadGoogle();
        if(advertising&&typeof input.beforeLead==='function'){
          input.beforeLead();
@@ -300,7 +324,7 @@ async function registerContact(input,deps={}){
    }
  }catch(_){/* Any CRM failure must leave a direct WhatsApp path. */}
  if(!preview&&advertisingAllowed()&&canLoadGoogle()){try{(deps.signal??signal)('andressa_whatsapp_intent',id());}catch(_){}}
- return {destination,confirmed,advertising,leadDispatched,preview};
+ return {destination,confirmed,advertising,leadDispatched,metaLeadQueued,preview};
 }
 function openResult(result,status){if(result.preview){status.textContent='Prévia: nenhum contato ou evento foi enviado. ';const a=document.createElement('a');a.href=result.destination;a.rel='noopener';a.textContent='Abrir WhatsApp com a mensagem';status.appendChild(a);}else global.location.assign(result.destination);}
 global.AndressaContact={installTracker,phone,origin,campaignOrigin,serviceLabel,registerContact,openResult,isPreview,attr,safeAttribution,landingParams,consentStatus:()=>choice||'pending'};

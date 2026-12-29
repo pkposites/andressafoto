@@ -21,7 +21,14 @@ res=await handler(make({event_id:id,page:'/fotografia/',consent:true},{origin:'h
 res=await handler(make({event_id:id,page:'/fotografia/',consent:true}),{deploy:{context:'deploy-preview'}});check(res.status===403,'reject preview');
 res=await handler(make({event_id:id,page:'/fotografia/',consent:true},{cookie:'andressa_ads_v2=denied'}),ctx);check(res.status===403,'reject withdrawn consent');
 res=await handler(make({event_id:id,page:'/fotografia/',consent:true},{cookie:''}),ctx);check(res.status===403,'reject no consent preference');
+const legacy='https://andressapratezlp.netlify.app';
+const legacyReq=(data,cookie='andressa_ads_v2=granted')=>new Request(legacy+'/.netlify/functions/andressa-remarketing',{method:'POST',headers:{origin:legacy,'content-type':'application/json','user-agent':'Mock Browser','sec-fetch-site':'same-origin',cookie},body:JSON.stringify(data)});
+res=await handler(legacyReq({event:'Lead',event_id:id,page:'/',consent:true,fbclid:'metaClick123'}),ctx);check(res.status===200,'generic legacy Lead accepted');
+const lead=upstream[1].body.data[0];check(lead.event_name==='Lead'&&lead.event_source_url===legacy+'/','legacy Lead generic source');
+check(lead.user_data.fbc.endsWith('.metaClick123')&&!lead.user_data.fbp&&!lead.user_data.ph&&!lead.user_data.fn&&!lead.custom_data,'legacy Lead no contact data');
+for(const bad of [{event:'Lead',event_id:id,page:'/',consent:true},{event:'Lead',event_id:id,page:'/fotografia/gestante/',consent:true,fbclid:'metaClick123'},{event:'Lead',event_id:id,page:'/',consent:true,fbclid:'metaClick123',service:'gestante'},{event:'Purchase',event_id:id,page:'/',consent:true,fbclid:'metaClick123'},{event_id:id,page:'/fotografia/',consent:true}]){res=await handler(legacyReq(bad),ctx);check(res.status===400,'deny unauthorized legacy event');}
+res=await handler(legacyReq({event:'Lead',event_id:id,page:'/',consent:true,fbclid:'metaClick123'},'andressa_ads_v2=denied'),ctx);check(res.status===403,'deny legacy after withdrawal');
 globalThis.Netlify.env.get=()=>undefined;
 res=await handler(make({event_id:id,page:'/fotografia/',consent:true}),ctx);check(res.status===503,'missing token no request');
-check(upstream.length===1,'only one real mock upstream');
+check(upstream.length===2,'only paired PageView and generic legacy Lead mock upstream');
 console.log(checks+' checks passed; all Meta requests mocked');
