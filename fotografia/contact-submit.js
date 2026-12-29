@@ -190,7 +190,7 @@ function applyChoice(value){
 function renderPrivacy(){
  if(document.querySelector('[data-andressa-privacy-root]'))return;
  const style=document.createElement('style');
- style.textContent='[data-andressa-privacy-root]{font:400 14px/1.45 system-ui,sans-serif;color:#48342b}[data-andressa-privacy-pref]{position:static;color:inherit;background:transparent;border:0;text-decoration:underline;text-underline-offset:3px;font:inherit;cursor:pointer;padding:5px}[data-andressa-privacy-panel]{position:fixed;z-index:2147483000;bottom:14px;left:14px;right:14px;max-width:720px;margin:auto;background:#fffdf9;color:#48342b;padding:16px 18px;border:1px solid #d0c1ab;border-radius:14px;box-shadow:0 8px 32px #48342b26;text-align:left}[data-andressa-privacy-panel][hidden]{display:none}body:has([data-andressa-privacy-panel]:not([hidden])){padding-bottom:220px!important}@media(max-width:480px){body:has([data-andressa-privacy-panel]:not([hidden])){padding-bottom:270px!important}}[data-andressa-privacy-panel] p{margin:7px 0 12px;color:inherit;font:inherit}[data-andressa-privacy-panel] a{color:#60343b;text-decoration:underline}[data-andressa-privacy-panel] button{background:#60343b;color:#fff;border:1px solid #60343b;border-radius:8px;padding:10px 12px;cursor:pointer;font:600 14px/1.2 system-ui,sans-serif;flex:1;min-height:44px}[data-andressa-privacy-panel] button:focus-visible,[data-andressa-privacy-pref]:focus-visible{outline:3px solid #9f6e41;outline-offset:2px}[data-andressa-privacy-actions]{display:flex;gap:10px;flex-wrap:wrap}@media(max-width:360px){[data-andressa-privacy-actions]{flex-direction:column}}';
+ style.textContent='[data-andressa-privacy-root]{font:400 14px/1.45 system-ui,sans-serif;color:#48342b}[data-andressa-privacy-pref]{position:static;color:inherit;background:transparent;border:0;text-decoration:underline;text-underline-offset:3px;font:inherit;cursor:pointer;padding:5px}[data-andressa-privacy-panel]{position:fixed;z-index:2147483000;bottom:14px;left:14px;right:14px;max-width:720px;max-height:75vh;overflow:auto;margin:auto;background:#fffdf9;color:#48342b;padding:16px 18px;border:1px solid #d0c1ab;border-radius:14px;box-shadow:0 8px 32px #48342b26;text-align:left}[data-andressa-privacy-panel][hidden]{display:none}body:has([data-andressa-privacy-panel]:not([hidden])){padding-bottom:calc(var(--andressa-privacy-panel-height,220px) + 28px)!important}@media(max-width:480px){body:has([data-andressa-privacy-panel]:not([hidden])){padding-bottom:calc(var(--andressa-privacy-panel-height,270px) + 28px)!important}}[data-andressa-privacy-panel] p{margin:7px 0 12px;color:inherit;font:inherit}[data-andressa-privacy-panel] a{color:#60343b;text-decoration:underline}[data-andressa-privacy-panel] button{background:#60343b;color:#fff;border:1px solid #60343b;border-radius:8px;padding:10px 12px;cursor:pointer;font:600 14px/1.2 system-ui,sans-serif;flex:1;min-height:44px}[data-andressa-privacy-panel] button:focus-visible,[data-andressa-privacy-pref]:focus-visible{outline:3px solid #9f6e41;outline-offset:2px}[data-andressa-privacy-actions]{display:flex;gap:10px;flex-wrap:wrap}@media(max-width:360px){[data-andressa-privacy-actions]{flex-direction:column}}';
  document.head.appendChild(style);
  const root=document.createElement('div');root.setAttribute('data-andressa-privacy-root','');
  const panel=document.createElement('div');panel.setAttribute('data-andressa-privacy-panel','');panel.setAttribute('role','region');panel.setAttribute('aria-label','Preferências de privacidade');panel.id='andressa-privacy-panel';panel.hidden=choice!==null;
@@ -199,15 +199,17 @@ function renderPrivacy(){
  const policy=document.createElement('a');policy.href=privacyUrl;policy.textContent='Política de privacidade';desc.appendChild(policy);
  const actions=document.createElement('div');actions.setAttribute('data-andressa-privacy-actions','');
  const pref=document.createElement('button');pref.type='button';pref.setAttribute('data-andressa-privacy-pref','');pref.textContent='Preferências de cookies';pref.setAttribute('aria-controls',panel.id);pref.setAttribute('aria-expanded',String(!panel.hidden));
- function show(value){panel.hidden=!value;pref.setAttribute('aria-expanded',String(value));}
+ function syncPadding(){try{if(!panel.hidden){const height=Math.ceil(panel.getBoundingClientRect().height);if(height>0)document.documentElement.style.setProperty('--andressa-privacy-panel-height',height+'px');}}catch(_){}}
+ function show(value){panel.hidden=!value;pref.setAttribute('aria-expanded',String(value));syncPadding();}
  for(const [title,value] of [['Somente necessários','denied'],['Aceitar publicidade','granted']]){
-   const b=document.createElement('button');b.type='button';b.textContent=title;b.addEventListener('click',()=>{applyChoice(value);show(false);pref.focus();});actions.appendChild(b);
+   const b=document.createElement('button');b.type='button';b.textContent=title;b.addEventListener('click',()=>{applyChoice(value);show(false);pref.focus({preventScroll:true});});actions.appendChild(b);
  }
  pref.addEventListener('click',()=>show(panel.hidden));
  panel.append(label,desc,actions);root.appendChild(panel);
- const foot=document.querySelector('footer,.footer,.rodape,main');
+ const foot=document.querySelector('footer,.footer,.rodape')||document.querySelector('main');
  if(foot)foot.appendChild(pref);else root.appendChild(pref);
- document.body.appendChild(root);
+ document.body.appendChild(root);syncPadding();
+ if(typeof global.ResizeObserver==='function'){try{new global.ResizeObserver(syncPadding).observe(panel);}catch(_){}}
 }
 function installTracker(){
  if(trackerInstalled)return;trackerInstalled=true;

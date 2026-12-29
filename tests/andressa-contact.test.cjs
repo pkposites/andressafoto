@@ -13,7 +13,7 @@ function harness(url=SITE+'/fotografia/',opt={}){
   const node={tagName:tag,dataset:{},attrs:{},children:[],listeners:{},hidden:false,textContent:'',setAttribute(k,v){this.attrs[k]=v},appendChild(n){this.children.push(n);if(n.tagName==='script')scripts.push(n);return n},append(...ns){ns.forEach(n=>this.appendChild(n))},addEventListener(k,f){this.listeners[k]=f},focus(){},click(){this.listeners.click?.()}};
   if(tag==='button')buttons.push(node);return node;
  }
- const doc={referrer:opt.referrer||'',title:'Contato',readyState:'complete',head:elem('head'),body:elem('body'),footer:elem('footer'),createElement:elem,querySelector(s){return s==='footer,.footer,.rodape,main'?this.footer:null},addEventListener(k,f){listeners[k]=f;}};
+ const doc={referrer:opt.referrer||'',title:'Contato',readyState:'complete',head:elem('head'),body:elem('body'),footer:elem('footer'),createElement:elem,querySelector(s){return s==='footer,.footer,.rodape'?this.footer:null},addEventListener(k,f){listeners[k]=f;}};
  Object.defineProperty(doc,'cookie',{get(){return [...cookies].map(([k,v])=>k+'='+v).join('; ')},set(s){const v=s.split(';')[0],n=v.indexOf('='),key=v.slice(0,n),value=v.slice(n+1);if(/Max-Age=0/.test(s))cookies.delete(key);else cookies.set(key,value)}});
  const location={get href(){return u.href},get search(){return u.search},get hash(){return u.hash},get pathname(){return u.pathname},get origin(){return u.origin},get hostname(){return u.hostname},assign(v){navigations.push(v)},reload(){reloads++}};
  const storageApi=m=>({getItem:k=>m.get(k),setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k),key:i=>[...m.keys()][i],get length(){return m.size}});
