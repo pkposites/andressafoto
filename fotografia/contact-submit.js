@@ -16,7 +16,10 @@
    // The Cadê o Lead banner invokes this update AFTER recording the choice.
    // Unlike a finite polling interval, it also supports a later opt-in.
    const permissions=arguments[2];
-   if(arguments[0]==='consent'&&arguments[1]==='update'&&permissions?.ad_storage==='granted'&&permissions?.ad_user_data==='granted')startGtm();
+   if(arguments[0]==='consent'&&arguments[1]==='update'){
+     if(permissions?.ad_storage==='granted'&&permissions?.ad_user_data==='granted'){startGtm();startRemarketing();}
+     else if(remarketingSent&&typeof global.fbq==='function'&&(permissions?.ad_storage==='denied'||permissions?.ad_user_data==='denied'))global.fbq('consent','revoke');
+   }
  };
  function googleConsent(value,mode){try{global.gtag('consent',mode,{ad_storage:value,analytics_storage:value,ad_user_data:value,ad_personalization:value,...(mode==='default'?{wait_for_update:500}:{})});}catch(_){}}
  function safePageContext(){
@@ -58,8 +61,72 @@
  function id(){try{if(typeof global.crypto?.randomUUID==='function')return global.crypto.randomUUID();}catch(_){}return 'lead_'+Date.now()+'_'+Math.random().toString(36).slice(2,12);}
  function resolveHub(){return global.LeadHub;}
  function advertisingAllowed(hub){try{return hub?.consentStatus?.()==='granted';}catch(_){return false;}}
- let pixelReady=false;
- function startMeta(){if(isPreview()||!advertisingAllowed(resolveHub()))return false;if(pixelReady)return true;if(!global.fbq){const q=function(){if(q.callMethod)q.callMethod.apply(q,arguments);else q.queue.push(arguments)};q.push=q;q.loaded=true;q.version='2.0';q.queue=[];global.fbq=global._fbq=q;const s=document.createElement('script');s.async=true;s.src='https://connect.facebook.net/en_US/fbevents.js';s.referrerPolicy='strict-origin';document.head.appendChild(s);}global.fbq('set','autoConfig',false,pixel);global.fbq('init',pixel);pixelReady=true;global.fbq('trackSingle',pixel,'PageView');return true;}
+ let pixelReady=false,remarketingSent=false;
+ // Generic commercial pages only. Never segment visitors by pregnancy, birth or infant-related interests.
+ // Leave the old landing and its existing capture flow untouched.
+ const remarketingPaths=new Set(['/fotografia/','/fotografia/estudio-zona-sul/','/fotografia/familia/','/fotografia/blog/']);
+ const opaqueParams=new Set(['gclid','gbraid','wbraid','dclid','fbclid','msclkid']);
+ const safeParams={utm_source:/^(google|facebook|instagram|meta|fb|ig)$/i,utm_medium:/^(cpc|ppc|paid_social|paid_search|organic|referral)$/i};
+ function remarketingPage(){
+   if(global.location.hostname!=='andressapratezfotografia.com.br'||!remarketingPaths.has(global.location.pathname))return false;
+   try{
+     for(const [key,value] of new URLSearchParams(global.location.search)){
+       if(opaqueParams.has(key)&&/^[A-Za-z0-9._-]{1,500}$/.test(value))continue;
+       if(safeParams[key] instanceof RegExp&&safeParams[key].test(value))continue;
+       return false; // unknown parameters, personal details, or campaign labels are not sent to Meta.
+     }
+     if(global.location.hash&&!/^#(?:localizacao|portfolio|contato|sobre|servicos|diario)$/.test(global.location.hash))return false;
+     if(document.referrer){
+       const ref=new URL(document.referrer);
+       if(ref.origin===global.location.origin&&(!remarketingPaths.has(ref.pathname)||ref.search||ref.hash))return false;
+       if(ref.origin!==global.location.origin&&(ref.pathname!=='/'||ref.search||ref.hash))return false;
+     }
+     return true;
+   }catch(_){return false;}
+ }
+ function sendRemarketingPageView(){
+   if(remarketingSent||!remarketingPage()||!advertisingAllowed(resolveHub()))return;
+   remarketingSent=true;
+   const eventId=id();
+   global.fbq('trackSingle',pixel,'PageView',{}, {eventID:eventId});
+   // Same event_name and event_id in the browser and on the server.
+   // No form fields, CRM IDs, service details or URLs with parameters.
+   // Give the browser pixel a bounded chance to create its first-party _fbp
+   // cookie, especially for first-time Google visitors. A navigation flushes
+   // immediately; withdrawal before the request suppresses the server event.
+   let transmitted=false,timer;
+   function transmit(){
+     if(transmitted)return;
+     transmitted=true;
+     if(timer)clearTimeout(timer);
+     global.removeEventListener?.('pagehide',transmit);
+     if(!advertisingAllowed(resolveHub())||!remarketingPage())return;
+     try{
+       const q=new URLSearchParams(global.location.search);
+       const fbclid=q.get('fbclid')||'';
+       const payload={event_id:eventId,page:global.location.pathname,consent:true};
+       if(/^[A-Za-z0-9_-]{4,500}$/.test(fbclid))payload.fbclid=fbclid;
+       const promise=global.fetch('/.netlify/functions/andressa-remarketing',{method:'POST',credentials:'same-origin',keepalive:true,
+         referrerPolicy:'origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+       if(promise&&typeof promise.catch==='function')promise.catch(()=>{});
+     }catch(_){}
+   }
+   let ticks=0;
+   function awaitCookie(){
+     if(transmitted)return;
+     if(!advertisingAllowed(resolveHub())){transmit();return;}
+     if(/^fb\.\d\.\d{10,16}\.\d{1,30}$/.test(cookie('_fbp'))||++ticks>=5){transmit();return;}
+     timer=setTimeout(awaitCookie,200);
+   }
+   global.addEventListener?.('pagehide',transmit,{once:true});
+   awaitCookie();
+ }
+ function startRemarketing(){
+   if(!remarketingPage()||!advertisingAllowed(resolveHub()))return false;
+   if(remarketingSent){if(typeof global.fbq==='function')global.fbq('consent','grant');return true;}
+   return startMeta();
+ }
+ function startMeta(){if(isPreview()||!advertisingAllowed(resolveHub()))return false;if(pixelReady)return true;if(!global.fbq){const q=function(){if(q.callMethod)q.callMethod.apply(q,arguments);else q.queue.push(arguments)};q.push=q;q.loaded=true;q.version='2.0';q.queue=[];global.fbq=global._fbq=q;const s=document.createElement('script');s.async=true;s.src='https://connect.facebook.net/en_US/fbevents.js';s.referrerPolicy='strict-origin';document.head.appendChild(s);}global.fbq('set','autoConfig',false,pixel);global.fbq('init',pixel);pixelReady=true;if(remarketingPage()){global.fbq('consent','grant');sendRemarketingPageView();}else global.fbq('trackSingle',pixel,'PageView');return true;}
  function event(name,eventId){try{if(!startMeta())return;global.fbq('trackSingle',pixel,name,{}, {eventID:eventId});}catch(_){}}
 
  function signal(eventName,eventId){
@@ -105,7 +172,7 @@
      if(advertisingAllowed(resolveHub()))googleConsent('granted','update');
      // Preserve existing Meta PageView behavior on the two contact routes;
      // portfolio and articles gain CRM visit measurement only.
-     if(options.meta===false)return;
+     if(options.meta===false){startRemarketing();return;}
      startMeta();let n=0;const timer=setInterval(()=>{if(startMeta()||++n>=60)clearInterval(timer);},1000);
    };
    document.head.appendChild(s);
