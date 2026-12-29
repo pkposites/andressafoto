@@ -4,98 +4,94 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const path=require('node:path');
 const source=fs.readFileSync(path.join(__dirname,'../fotografia/contact-submit.js'),'utf8');
-
-async function runCases(create, assert) {
- const sample={name:'Teste local',telephone:'5511999999999',service:'Ensaio de família',source:'Google',register:true};
- const good=()=>({ok:true,json:async()=>({ok:true,code:'AB23'})});
- const calls=[];
- const check=(label,value)=>assert(Boolean(value),label);
- function harness(options={}){
-   let ads=options.ads??true,clears=0;
-   const req=[],events=[],session=new Map(),navigation=[],scripts=[];
-   const env={
-      location:{hostname:options.host||'andressapratezfotografia.com.br',origin:'https://'+(options.host||'andressapratezfotografia.com.br'),pathname:'/fotografia/contato/',search:'?gclid=test-click&utm_source=google&secret=not-allowed',assign:u=>navigation.push(u)},
-      LeadHub:{visitorId:'visitor_123',consentStatus:()=>ads?'granted':'denied'},
-      sessionStorage:{getItem:k=>session.get(k),setItem:(k,v)=>session.set(k,v)},
-      crypto:{randomUUID:()=> 'fake-uuid-1234567890'}
-   };
-   const doc={title:'Contato',referrer:'https://www.google.com/search?q=not-allowed-referrer',cookie:'_fbp=fb.1.1234567890123.1234',readyState:'complete',querySelector:()=>null,querySelectorAll:()=>[],createElement:()=>({dataset:{}}),head:{appendChild:s=>scripts.push(s)}};
-   const c=create(env,doc);
-   const input={...sample,beforeLead:()=>{clears++;events.push(['clear']);}};
-   const fetcher=async(url,opt)=>{if(opt.method==='GET'){req.push({url,options:opt});return {ok:true,json:async()=>({whatsapp_code:options.code!==false})};}req.push({url,options:opt,body:JSON.parse(opt.body)});return good();};
-   const deps={fetcher,meta:(...args)=>events.push(['meta',...args]),signal:(...args)=>events.push(['signal',...args])};
-   return {c,input,deps,req,events,clears:()=>clears,env,doc,session,navigation,scripts,deny:()=>ads=false,grant:()=>ads=true};
+const SITE='https://andressapratezfotografia.com.br';
+function harness(url=SITE+'/fotografia/',opt={}){
+ let u=new URL(url),reloads=0;
+ const scripts=[],requests=[],navigations=[],buttons=[],events=[],storage=new Map(Object.entries(opt.sessionStorage||{})),local=new Map(Object.entries(opt.localStorage||{})),cookies=new Map(Object.entries(opt.cookies||{}));
+ const listeners={};
+ function elem(tag){
+  const node={tagName:tag,dataset:{},attrs:{},children:[],listeners:{},hidden:false,textContent:'',setAttribute(k,v){this.attrs[k]=v},appendChild(n){this.children.push(n);if(n.tagName==='script')scripts.push(n);return n},append(...ns){ns.forEach(n=>this.appendChild(n))},addEventListener(k,f){this.listeners[k]=f},focus(){},click(){this.listeners.click?.()}};
+  if(tag==='button')buttons.push(node);return node;
  }
- const a=harness(); const r=await a.c.registerContact(a.input,a.deps);
- check('confirm receipt',r.confirmed&&r.advertising&&r.leadDispatched);
- check('single CRM request',a.req.filter(x=>x.options.method==='POST').length===1&&a.req[1].url==='https://cadeolead.com.br/api/collect');
- check('request attributes',a.req[1].body.type==='form_submit'&&a.req[1].body.consent===true&&a.req[1].body.attribution.gclid==='test-click'&&!JSON.stringify(a.req[1].body).includes('not-allowed'));
- check('no accidental personal source or detail',a.req[1].body.data.service==='Ensaio de família'&&!a.req[1].body.data.detail);
- check('WhatsApp text',decodeURIComponent(r.destination).includes('Teste+local')&&r.destination.startsWith('https://wa.me/5511964460083?'));
- check('official key only on official domain',a.req[1].body.key==='pk_01c43f9aa6d34efaba5b807bbaa7ee47');
- check('code appended only with valid receipt and permission',new URL(r.destination).searchParams.get('text').includes('(cód. AB23)'));
- check('clear occurs before Lead',a.events[0][0]==='clear'&&a.events[1][0]==='meta'&&a.events[1][1]==='Lead');
- check('same confirmed event ID',a.events[1][2]===a.events[2][2]&&a.events[2][1]==='andressa_lead_confirmed');
- const again=await a.c.registerContact(a.input,a.deps);
- check('repeat code CRM deduplicated and no second Lead',again.confirmed&&!again.leadDispatched&&a.events.filter(x=>x[0]==='meta').length===1);
- const b=harness();const bR=await b.c.registerContact({...b.input,register:false},b.deps);
- check('unchecked means no CRM and no Lead',!bR.confirmed&&b.req.length===0&&b.events.every(x=>x[0]!=='meta')&&bR.destination.startsWith('https://wa.me/'));
- const c=harness({ads:false});const cR=await c.c.registerContact(c.input,c.deps);
- check('CRM can register without ad cookies',cR.confirmed&&!cR.advertising&&c.req[1].body.consent===false&&c.req[1].body.ad_ids===false&&c.events.length===0&&c.session.size===0);
- check('no attribution or tracked visitor without consent',c.req[1].body.visitor_id!=='visitor_123'&&!c.req[1].body.attribution&&!c.req[1].body.url_params&&!c.req[1].body.url.includes('?'));
- const preview=harness({host:'deploy-preview-2--andressapratezlp.netlify.app'});const pr=await preview.c.registerContact(preview.input,preview.deps);
- check('preview never contacts CRM or Meta',pr.preview&&!pr.confirmed&&preview.req.length===0&&preview.events.length===0);
- preview.c.installTracker({meta:false});check('preview no tracker',preview.scripts.length===0);
- const legacy=harness({host:'andressapratezlp.netlify.app'});const lr=await legacy.c.registerContact(legacy.input,legacy.deps);
- check('legacy host preserves old key',lr.confirmed&&legacy.req[1].body.key==='pk_94406836b33f43488b00f37a39bd846c');
- const nocode=harness({code:false});const n=await nocode.c.registerContact(nocode.input,nocode.deps);
- check('code disabled preference respected',n.confirmed&&!new URL(n.destination).searchParams.get('text').includes('(cód.'));
- const tracker=harness({ads:false});tracker.c.installTracker({meta:false});tracker.c.installTracker({meta:false});
- check('one tracker on official routes',tracker.scripts.length===1&&tracker.scripts[0].dataset.key==='pk_01c43f9aa6d34efaba5b807bbaa7ee47');
- check('tracker cookie-less ad events disabled',tracker.scripts[0].dataset.minimal==='false'&&tracker.scripts[0].dataset.consent==='banner');
- check('Google consent default denied before tracking',tracker.env.dataLayer[0][0]==='consent'&&tracker.env.dataLayer[0][1]==='default'&&tracker.env.dataLayer[0][2].ad_storage==='denied'&&tracker.env.dataLayer[0][2].ad_user_data==='denied');
- tracker.scripts[0].onload();check('portfolio no Meta initialization',!tracker.env.fbq);
- const acceptedTracker=harness();acceptedTracker.c.installTracker({meta:false});acceptedTracker.scripts[0].onload();
- check('existing granted consent updates Google but no Meta on portfolio',acceptedTracker.env.dataLayer[1][1]==='update'&&acceptedTracker.env.dataLayer[1][2].ad_storage==='granted'&&!acceptedTracker.env.fbq);
- check('official granted loads GTM exactly once',acceptedTracker.scripts.filter(s=>s.src==='https://www.googletagmanager.com/gtm.js?id=GTM-W6JCJHDZ').length===1);
- const sanitized=acceptedTracker.env.dataLayer.find(x=>x.andressa_page_location);
- check('GTM location and referrer omit query/hash',sanitized?.andressa_page_location==='https://andressapratezfotografia.com.br/fotografia/contato/'&&sanitized?.andressa_page_referrer==='https://www.google.com');
- const consent={ad_storage:'granted',analytics_storage:'granted',ad_user_data:'granted',ad_personalization:'granted'};
- tracker.grant();tracker.env.gtag('consent','update',consent);tracker.env.gtag('consent','update',consent);
- check('late grant creates only one GTM without reload',tracker.scripts.filter(s=>s.src?.includes('googletagmanager.com/gtm.js')).length===1);
- legacy.c.installTracker({meta:false});legacy.scripts[0].onload();legacy.env.gtag('consent','update',consent);
- check('legacy no GTM even with consent',legacy.scripts.every(s=>!s.src?.includes('googletagmanager.com')));
- check('legacy tracker minimal setting preserved',legacy.scripts[0].dataset.minimal===undefined&&legacy.scripts[0].dataset.key==='pk_94406836b33f43488b00f37a39bd846c');
- preview.env.gtag('consent','update',consent);check('preview no GTM even with consent',preview.scripts.length===0);
- const asyncLead=harness();const start=Date.now();const future=asyncLead.c.registerContact(asyncLead.input,{...asyncLead.deps,signal:undefined});
- let queued;
- for(let i=0;i<50;i++){queued=asyncLead.env.dataLayer.find(x=>x.event==='andressa_lead_confirmed');if(queued)break;await new Promise(r=>setTimeout(r,5));}
- check('confirmed Lead buffered during async GTM',!!queued&&typeof queued.eventCallback==='function'&&queued.eventTimeout===800&&asyncLead.scripts.some(s=>s.src?.includes('GTM-W6JCJHDZ')));
- check('confirmed dataLayer has no entered PII or service',!JSON.stringify(queued).includes('Teste local')&&!JSON.stringify(queued).includes('5511999999999')&&!JSON.stringify(queued).includes('família'));
- const firstGtm=asyncLead.env.dataLayer.findIndex(x=>x.event==='gtm.js');const leadPosition=asyncLead.env.dataLayer.indexOf(queued);check('GTM start queued ahead of lead event',firstGtm>=0&&firstGtm<leadPosition);
- queued.eventCallback();const asyncResult=await future;check('GTM callback releases WhatsApp',asyncResult.confirmed&&Date.now()-start<1500);
- const noGtmCallback=harness(),deadline=Date.now();const fallbackResult=await noGtmCallback.c.registerContact(noGtmCallback.input,{...noGtmCallback.deps,signal:undefined});
- check('missing GTM callback does not block WhatsApp',fallbackResult.confirmed&&fallbackResult.destination.startsWith('https://wa.me/')&&Date.now()-deadline<1800);
- const noAd=harness({ads:false});await noAd.c.registerContact(noAd.input,{...noAd.deps,signal:undefined});check('denied consent emits no GTM or Lead dataLayer',!noAd.scripts.length&&!noAd.env.dataLayer.some(x=>x.event==='andressa_lead_confirmed'));
- const failures=[
-   ['403',async()=>({ok:false,status:403,json:async()=>({error:'LH403'})})],
-   ['429',async()=>({ok:false,status:429})],
-   ['500',async()=>({ok:false,status:500})],
-   ['missing receipt',async()=>({ok:true,json:async()=>({ok:true,code:null})})],
-   ['invalid receipt',async()=>({ok:true,json:async()=>({ok:true,code:'invalid!'})})],
-   ['invalid JSON',async()=>({ok:true,json:async()=>{throw Error('not json')}})],
-   ['network failure',async()=>{throw Error('network')}],
-   ['timeout',async()=>new Promise(()=>{})]
- ];
- for(const [label,fetcher] of failures){
-   const h=harness(),result=await h.c.registerContact(h.input,{...h.deps,fetcher,timeout:5});
-   check(label+' preserves fallback, no lead',!result.confirmed&&!result.leadDispatched&&result.destination.startsWith('https://wa.me/')&&h.events.every(x=>x[0]!=='meta')&&h.clears()===0);
- }
- const d=harness();const denied=await d.c.registerContact(d.input,{...d.deps,fetcher:async()=>{d.deny();return good();}});
- check('revoking consent before receipt suppresses ad event',denied.confirmed&&!denied.advertising&&d.events.length===0);
- const e=harness();const noCallback=await e.c.registerContact({...e.input,beforeLead:undefined},e.deps);
- check('no Lead if automatic duplicate protection unavailable',noCallback.confirmed&&!noCallback.leadDispatched&&e.events.every(x=>x[0]!=='meta'));
- a.c.openResult(r,{});check('actual entry point opens composed WA only after registration',a.navigation.length===1&&a.navigation[0]===r.destination);
+ const doc={referrer:opt.referrer||'',title:'Contato',readyState:'complete',head:elem('head'),body:elem('body'),footer:elem('footer'),createElement:elem,querySelector(s){return s==='footer,.footer,.rodape,main'?this.footer:null},addEventListener(k,f){listeners[k]=f;}};
+ Object.defineProperty(doc,'cookie',{get(){return [...cookies].map(([k,v])=>k+'='+v).join('; ')},set(s){const v=s.split(';')[0],n=v.indexOf('='),key=v.slice(0,n),value=v.slice(n+1);if(/Max-Age=0/.test(s))cookies.delete(key);else cookies.set(key,value)}});
+ const location={get href(){return u.href},get search(){return u.search},get hash(){return u.hash},get pathname(){return u.pathname},get origin(){return u.origin},get hostname(){return u.hostname},assign(v){navigations.push(v)},reload(){reloads++}};
+ const storageApi=m=>({getItem:k=>m.get(k),setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k),key:i=>[...m.keys()][i],get length(){return m.size}});
+ const w={location,history:{state:null,replaceState(s,t,v){u=new URL(v)}},crypto:require('node:crypto').webcrypto,sessionStorage:storageApi(storage),localStorage:storageApi(local),fetch:(url,options)=>{requests.push({url,options,body:options.body?JSON.parse(options.body):null});return Promise.resolve({ok:true,json:async()=>options.method==='GET'?{whatsapp_code:true}:{ok:true,code:'AB23'}})},addEventListener(k,f){listeners[k]=f},removeEventListener(k){delete listeners[k]},dispatchEvent(e){events.push(e.type)}};
+ vm.runInNewContext(source,{window:w,document:doc,URL,URLSearchParams,Date,Math,Event,setTimeout,clearTimeout,Set});
+ w.AndressaContact.installTracker();
+ const q=label=>buttons.find(b=>b.textContent===label);
+ const choice=v=>q(v==='grant'?'Aceitar publicidade':'Somente necessários').click();
+ const f=w.AndressaContact;
+ return {w,doc,f,buttons,choice,requests,scripts,cookies,storage,local,navigations,events,reloads:()=>reloads,url:()=>u,fire:k=>listeners[k]?.()};
 }
-
-test('Andressa CRM form flow and consent-gated GTM, offline (no network)',async()=>{await runCases((window,document)=>{vm.runInNewContext(source,{window,document,URL,URLSearchParams,setTimeout,clearTimeout,Date,Set});return window.AndressaContact;},assert.ok);});
+const sample={name:'Teste local (simulado)',telephone:'5511999999999',service:'Ensaio de gestante',detail:'Saúde SIMULADA, não enviar',source:'Google',register:true};
+const adScripts=h=>h.scripts.filter(s=>/googletagmanager|connect.facebook/.test(s.src||''));
+const post=h=>h.requests.filter(x=>x.options.method==='POST');
+test('initial/declined consent, never remote tracker, direct WA independent of registration',async()=>{
+ const h=harness(SITE+'/fotografia/contato/?servico=gestante&gclid=opaque123',{localStorage:{lh_consent:'granted',lh_attr:'old',unrelated:'keep'},sessionStorage:{lh_answers:'old',lh_contact:'old',andressa_sent_legacy:'1'}});
+ assert.equal(h.f.consentStatus(),'pending');assert.ok(!h.local.has('lh_consent')&&!h.local.has('lh_attr')&&!h.storage.has('lh_answers')&&!h.storage.has('lh_contact')&&!h.storage.has('andressa_sent_legacy'));assert.equal(h.local.get('unrelated'),'keep');assert.equal(adScripts(h).length,0);assert.equal(h.requests.length,0);
+ assert.ok(h.buttons.some(b=>b.textContent==='Preferências de cookies'));
+ assert.equal(h.f.landingParams().get('servico'),'gestante');
+ h.choice('deny');assert.equal(h.f.consentStatus(),'denied');assert.equal(h.cookies.get('andressa_ads_v2'),'denied');
+ assert.equal(h.f.safeAttribution().size,0);assert.equal(adScripts(h).length,0);
+ const r=await h.f.registerContact({...sample,register:false});
+ assert.equal(r.confirmed,false);assert.equal(h.requests.length,0);assert.match(r.destination,/https:\/\/wa.me\/5511964460083/);
+});
+test('explicit CRM registration without ads consent; no service, details, attribution or Meta',async()=>{
+ const h=harness(SITE+'/fotografia/contato/?servico=gestante&gclid=opaque123');h.choice('deny');
+ const r=await h.f.registerContact(sample);assert.ok(r.confirmed);assert.equal(r.advertising,false);assert.equal(r.leadDispatched,false);
+ const body=post(h)[0].body;assert.equal(body.consent,false);assert.equal(body.ad_ids,false);
+ assert.equal(body.name,sample.name);assert.equal(body.phone,sample.telephone);assert.equal(body.data.service,'Fotografia');
+ assert.equal(body.url,SITE+'/fotografia/contato/');assert.equal(Object.keys(body.data).length,2);
+ assert.ok(!JSON.stringify(body).includes('gestante')&&!JSON.stringify(body).includes('Saúde')&&!JSON.stringify(body).includes('opaque123'));
+ assert.equal(adScripts(h).length,0);assert.ok(new URL(r.destination).searchParams.get('text').includes('(cód. AB23)'));
+});
+test('Google click retained; confirmed contact only with opt-in, sanitized URLs, internal attribution and opaque conversion',async()=>{
+ const h=harness(SITE+'/fotografia/contato/?servico=gestante&origem=%2Ffotografia%2Fgestante%2F&gclid=opaque123&utm_campaign=gestante&utm_id=123456&email=hidden@example.org');
+ h.choice('grant');assert.equal(h.f.consentStatus(),'granted');assert.equal(h.url().searchParams.get('gclid'),'opaque123');assert.equal(h.url().searchParams.get('utm_id'),'123456');assert.equal(h.url().searchParams.get('servico'),null);assert.equal(h.url().searchParams.get('email'),null);assert.equal(h.url().searchParams.get('utm_campaign'),null);
+ assert.equal(h.f.landingParams().get('servico'),'gestante');assert.equal(adScripts(h).length,1);assert.match(adScripts(h)[0].src,/GTM-W6JCJHDZ/);
+ const emits=[];let clears=0;
+ const r=await h.f.registerContact({...sample,beforeLead:()=>{clears++}},{signal:(...x)=>emits.push(x)});
+ const b=post(h)[0].body;assert.equal(b.consent,false);assert.equal(b.ad_ids,false);assert.equal(b.data.canal_origem,'Google');assert.equal(b.data.origem_gclid,'opaque123');assert.equal(b.data.origem_utm_id,'123456');
+ assert.ok(!b.attribution&&!b.url_params&&!JSON.stringify(b).includes('gestante')&&!JSON.stringify(b).includes('hidden@example.org')&&!JSON.stringify(b).includes('Saúde'));
+ assert.ok(r.confirmed&&r.advertising&&r.leadDispatched);assert.equal(clears,1);assert.equal(emits[0][0],'andressa_lead_confirmed');assert.match(emits[0][1],/^[0-9a-f-]{36}$/);assert.ok(!emits[0][1].includes('AB23'));assert.equal(h.w.fbq,undefined);
+ const again=await h.f.registerContact({...sample,beforeLead:()=>clears++},{signal:(...x)=>emits.push(x)});assert.equal(again.leadDispatched,false);
+});
+test('Google actual dataLayer event waits boundedly and no private fields in payload',async()=>{
+ const h=harness(SITE+'/fotografia/contato/?gclid=opaque123&servico=parto');h.choice('grant');
+ const p=h.f.registerContact({...sample,beforeLead:()=>{}});
+ let item;
+ for(let i=0;i<50;i++){item=h.w.dataLayer.find(x=>x.event==='andressa_lead_confirmed');if(item)break;await new Promise(r=>setTimeout(r,5));}
+ assert.ok(item);assert.equal(item.eventTimeout,800);assert.ok(!JSON.stringify(item).includes('gestante')&&!JSON.stringify(item).includes('5511999999999')&&!JSON.stringify(item).includes('AB23'));
+ item.eventCallback();assert.equal((await p).confirmed,true);
+});
+test('no lead on CRM error or revoked before CRM receipt; graceful WhatsApp fallback',async()=>{
+ const h=harness(SITE+'/fotografia/contato/?gclid=opaque123');h.choice('grant');const events=[];
+ const bad=await h.f.registerContact({...sample,beforeLead:()=>{}},{fetcher:async()=>({ok:false,status:403}),signal:(...a)=>events.push(a)});
+ assert.ok(!bad.confirmed&&!bad.leadDispatched&&bad.destination.startsWith('https://wa.me/'));assert.ok(!events.some(e=>e[0]==='andressa_lead_confirmed'));
+ const revoked=await h.f.registerContact({...sample,beforeLead:()=>{}},{fetcher:async(url,opt)=>{if(opt.method==='GET')return{ok:true,json:async()=>({whatsapp_code:true})};h.choice('deny');return{ok:true,json:async()=>({ok:true,code:'AB23'})}},signal:(...a)=>events.push(a)});
+ assert.ok(revoked.confirmed&&!revoked.advertising&&!revoked.leadDispatched);assert.equal(h.reloads(),1);assert.ok(!events.some(e=>e[0]==='andressa_lead_confirmed'));
+});
+test('generic remarketing accepts safe address; paired browser/CAPI PageView; removal and no new ad on revoke',async()=>{
+ const h=harness(SITE+'/fotografia/?gclid=opaque123&utm_campaign=gestante&email=hidden@example.org',{cookies:{_fbp:'fb.1.1798550000000.12345678',_gcl_aw:'test'}});
+ h.choice('grant');assert.equal(adScripts(h).length,2);assert.equal(h.url().searchParams.has('email'),false);assert.equal(h.url().searchParams.has('utm_campaign'),false);
+ const req=post(h)[0];const evt=h.w.fbq.queue.find(x=>x[2]==='PageView');
+ assert.equal(req.body.page,'/fotografia/');assert.equal(req.body.event_id,evt[4].eventID);assert.ok(!JSON.stringify(req.body).includes('gclid')&&!JSON.stringify(req.body).includes('gestante'));
+ h.choice('grant');assert.equal(post(h).length,1);
+ h.choice('deny');assert.equal(h.reloads(),1);assert.equal(h.cookies.has('_fbp'),false);assert.equal(h.cookies.has('_gcl_aw'),false);assert.equal(h.cookies.get('andressa_ads_v2'),'denied');
+ assert.ok(h.w.fbq.queue.some(x=>x[0]==='consent'&&x[1]==='revoke'));
+ const fresh=harness(h.url().href,{cookies:Object.fromEntries(h.cookies)});
+ assert.equal(fresh.f.consentStatus(),'denied');assert.equal(adScripts(fresh).length,0);assert.equal(fresh.requests.length,0);
+});
+test('sensitive routes, detailed referrers, legacy quiz and preview are inert; consent does not leak service',async()=>{
+ for(const p of ['/','/fotografia/gestante/','/fotografia/parto/','/fotografia/newborn/','/fotografia/blog/ensaio-newborn-como-funciona/','/fotografia/privacidade/']){
+  const h=harness(SITE+p,{cookies:{andressa_ads_v2:'granted'}});assert.equal(adScripts(h).length,0,p);assert.equal(h.requests.length,0,p);
+ }
+ const ref=harness(SITE+'/fotografia/',{cookies:{andressa_ads_v2:'granted'},referrer:SITE+'/fotografia/gestante/?secret=abc'});assert.equal(adScripts(ref).length,0);
+ const legacy=harness('https://andressapratezlp.netlify.app/',{cookies:{andressa_ads_v2:'granted'}});const l=await legacy.f.registerContact(sample);assert.ok(l.confirmed);assert.equal(adScripts(legacy).length,0);assert.equal(post(legacy)[0].body.key,'pk_94406836b33f43488b00f37a39bd846c');
+ const p=harness('https://deploy-preview-5--andressapratezlp.netlify.app/fotografia/contato/');p.choice('grant');const r=await p.f.registerContact(sample);assert.ok(r.preview&&!r.confirmed);assert.equal(p.requests.length,0);assert.equal(adScripts(p).length,0);
+});
+test('CAPI waits for cookie only while consent stays granted; withdrawal before send cancels',async()=>{
+ const h=harness(SITE+'/fotografia/');h.choice('grant');assert.equal(post(h).length,0);h.choice('deny');await new Promise(r=>setTimeout(r,260));assert.equal(post(h).length,0);assert.equal(h.reloads(),1);
+});

@@ -33,6 +33,7 @@ export default async function handler(request,context){
   }catch{return result(400,'invalid_payload');}
   if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).some(k=>!['event_id','page','consent','fbclid'].includes(k))||data.consent!==true||!PATHS.has(data.page)||typeof data.event_id!=='string'||!ID.test(data.event_id))return result(400,'invalid_payload');
   if('fbclid' in data&&(typeof data.fbclid!=='string'||!CLICK.test(data.fbclid)))return result(400,'invalid_payload');
+  if(cookie(request.headers.get('cookie'),'andressa_ads_v2')!=='granted')return result(403,'consent_not_granted');
   const token=Netlify.env.get('ANDRESSA_META_CAPI_TOKEN');
   if(!token)return result(503,'not_configured');
   const ua=request.headers.get('user-agent')||'';
